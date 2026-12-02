@@ -53,19 +53,4 @@ class ChallengeRepository {
     return snapshot.docs.map(ChallengeResult.fromFirestore).toList();
   }
 
-  // True if the signed-in user already completed a challenge today.
-  Future<bool> hasCompletedToday() async {
-    final now = DateTime.now();
-    final startOfDay = DateTime(now.year, now.month, now.day);
-
-    final snapshot = await _results
-        .where(
-          'completedAt',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay),
-        )
-        .limit(1)
-        .get();
-
-    return snapshot.docs.isNotEmpty;
-  }
 }
