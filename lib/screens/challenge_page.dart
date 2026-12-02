@@ -7,6 +7,7 @@ import '../cubits/challenge/challenge_state.dart';
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:light/light.dart';
+import '../main.dart' show reminderService;
 import '../models/challenge_result.dart';
 import '../repositories/challenge_repository.dart';
 
@@ -216,6 +217,14 @@ class _ChallengePageState extends State<ChallengePage> {
     final resultId = await _challengeRepository.saveResult(result);
 
     debugPrint('Saved challenge result: $resultId');
+
+    // Challenge is done for today, so move the next reminder to tomorrow.
+    // Wrapped separately so a reminder problem never looks like a save failure.
+    try {
+      await reminderService.refresh();
+    } catch (error) {
+      debugPrint('Could not refresh reminder: $error');
+    }
 
     return resultId;
   }
