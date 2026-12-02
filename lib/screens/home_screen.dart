@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import '../main.dart' show reminderService;
 import '../theme/app_colors.dart';
 import '../models/sensor_kind.dart';
 import '../widgets/app_text.dart';
@@ -8,6 +9,7 @@ import '../widgets/pill_button.dart';
 import '../widgets/task_card.dart';
 import 'challenge_page.dart';
 import 'profile_screen.dart';
+import 'reminder_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,6 +23,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _setupNotifications();
+    _refreshReminder();
+  }
+
+  // Reschedules the daily reminder (skips today if already completed).
+  Future<void> _refreshReminder() async {
+    try {
+      await reminderService.refresh();
+    } catch (error) {
+      debugPrint('Could not refresh reminder: $error');
+    }
   }
 
   Future<void> _setupNotifications() async {
@@ -70,21 +82,42 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.black,
               ),
             ),
-            IconButton(
-              icon: const Icon(
-                Icons.account_circle_outlined,
-                size: 38,
-                color: Colors.black,
-              ),
-              tooltip: 'Profile',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ProfileScreen(),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.notifications_none,
+                    size: 34,
+                    color: Colors.black,
                   ),
-                );
-              },
+                  tooltip: 'Daily reminder',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ReminderSettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.account_circle_outlined,
+                    size: 38,
+                    color: Colors.black,
+                  ),
+                  tooltip: 'Profile',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ProfileScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ],
         ),
