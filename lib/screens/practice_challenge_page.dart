@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:light/light.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:flutter_compass/flutter_compass.dart';
 
 import '../models/sensor_kind.dart';
 
@@ -22,7 +23,7 @@ class PracticeChallengePage extends StatefulWidget {
 class _PracticeChallengePageState extends State<PracticeChallengePage> {
   final math.Random random = math.Random();
 
-  StreamSubscription<MagnetometerEvent>? compassSubscription;
+  StreamSubscription<CompassEvent>? compassSubscription;
   StreamSubscription<AccelerometerEvent>? tiltSubscription;
   StreamSubscription<int>? lightSubscription;
 
@@ -136,14 +137,15 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
       );
 
       // Read the heading only while the phone is flat.
-      compassSubscription = magnetometerEventStream().listen(
+      compassSubscription = FlutterCompass.events?.listen(
         (event) {
           if (!mounted || !isPhoneFlat || isLocked) return;
 
-          final heading =
-              (math.atan2(event.y, event.x) * 180 / math.pi + 360) % 360;
+          final heading = event.heading;
 
-          updateReading(heading);
+          if (heading == null || !heading.isFinite) return;
+
+          updateReading((heading + 360) % 360);
         },
         onError: handleSensorError,
       );
