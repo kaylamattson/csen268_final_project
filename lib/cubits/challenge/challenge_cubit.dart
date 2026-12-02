@@ -1,3 +1,4 @@
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'challenge_state.dart';
@@ -6,6 +7,12 @@ class ChallengeCubit extends Cubit<ChallengeState> {
   ChallengeCubit({int initialTask = 0})
       : super(ChallengeState(currentTask: initialTask));
 
+  void confirmDirectionReady() {
+    if (state.currentTask != 0 || state.directionReady) return;
+
+    emit(state.copyWith(directionReady: true));
+  }
+
   void confirmTiltReady() {
     if (state.currentTask != 1 || state.tiltReady) return;
 
@@ -13,7 +20,11 @@ class ChallengeCubit extends Cubit<ChallengeState> {
   }
 
   void lockDirection(double heading) {
-    if (state.currentTask != 0 || state.directionLocked) return;
+    if (state.currentTask != 0 ||
+        !state.directionReady ||
+        state.directionLocked) {
+      return;
+    }
 
     emit(state.copyWith(lockedHeading: heading));
   }
