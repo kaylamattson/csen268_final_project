@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../cubits/challenge/challenge_cubit.dart';
 import '../cubits/challenge/challenge_state.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
@@ -193,6 +194,22 @@ class _ChallengePageState extends State<ChallengePage> {
 
     _challengeStopwatch.stop();
 
+    // Call Firebase Cloud Function to calculate accuracy.
+    final callable =
+        FirebaseFunctions.instance.httpsCallable('calculateChallengeAccuracy');
+
+    final response = await callable.call({
+      'directionError': directionError,
+      'tiltError': tiltError,
+      'targetLight': targetLight.toDouble(),
+      'actualLight': lockedLight!.toDouble(),
+    });
+
+    final scores = Map<String, dynamic>.from(response.data as Map);
+
+    debugPrint('Accuracy calculated by Cloud Functions: $scores');
+
+    // Create result using server-calculated accuracy.
     final result = ChallengeResult(
       challengeDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
 
@@ -204,13 +221,13 @@ class _ChallengePageState extends State<ChallengePage> {
       // Completion time
       totalDurationSeconds: _challengeStopwatch.elapsed.inSeconds,
 
-      // Accuracy calculations
-      directionAccuracy: directionAccuracy,
-      tiltAccuracy: tiltAccuracy,
-      lightAccuracy: lightAccuracy,
-      accuracy: overallAccuracy,
+      // Accuracy calculated by Firebase Cloud Functions
+      directionAccuracy: (scores['directionAccuracy'] as num).toDouble(),
+      tiltAccuracy: (scores['tiltAccuracy'] as num).toDouble(),
+      lightAccuracy: (scores['lightAccuracy'] as num).toDouble(),
+      accuracy: (scores['accuracy'] as num).toDouble(),
 
-      scoringVersion: 1,
+      scoringVersion: (scores['scoringVersion'] as num).toInt(),
     );
 
     final resultId = await _challengeRepository.saveResult(result);
@@ -367,42 +384,7 @@ class _ChallengePageState extends State<ChallengePage> {
     return (lockedLight! - targetLight).abs().round();
   }
 
-  // ACCURACY SCORING
 
-  // Direction and Tilt: 45 degrees off = 0%.
-  double angleAccuracy(double error) {
-    return (100.0 * (1.0 - error / 45.0)).clamp(0.0, 100.0).toDouble();
-  }
-
-  double get directionAccuracy {
-    return angleAccuracy(directionError);
-  }
-
-  double get tiltAccuracy {
-    return angleAccuracy(tiltError);
-  }
-
-  // Light: compare the target and actual brightness
-  // proportionally, with a 50-lux adjustment near zero.
-  double get lightAccuracy {
-    if (lockedLight == null) return 0.0;
-
-    final target = targetLight.toDouble() + 50.0;
-    final actual = lockedLight!.toDouble() + 50.0;
-
-    return (100.0 *
-            math.min(
-              target / actual,
-              actual / target,
-            ))
-        .clamp(0.0, 100.0)
-        .toDouble();
-  }
-
-  // All three tasks contribute equally.
-  double get overallAccuracy {
-    return (directionAccuracy + tiltAccuracy + lightAccuracy) / 3.0;
-  }
 
   @override
   void dispose() {
