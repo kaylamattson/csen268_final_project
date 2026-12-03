@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import '../main.dart' show reminderService;
 import '../theme/app_colors.dart';
 import '../models/sensor_kind.dart';
 import '../widgets/app_text.dart';
@@ -9,7 +8,6 @@ import '../widgets/pill_button.dart';
 import '../widgets/task_card.dart';
 import 'challenge_page.dart';
 import 'profile_screen.dart';
-import 'reminder_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,16 +21,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _setupNotifications();
-    _refreshReminder();
-  }
-
-  // Reschedules the daily reminder (skips today if already completed).
-  Future<void> _refreshReminder() async {
-    try {
-      await reminderService.refresh();
-    } catch (error) {
-      debugPrint('Could not refresh reminder: $error');
-    }
   }
 
   Future<void> _setupNotifications() async {
@@ -51,7 +39,14 @@ class _HomeScreenState extends State<HomeScreen> {
     String? token = await messaging.getToken();
     debugPrint("FCM Device Token: $token");
 
-    // 3. Listen for incoming messages while the app is in the foreground
+    // 3. Subscribe this device to the daily reminder topic.
+    //    The Firebase Console campaign sends to this topic every day.
+    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+      await messaging.subscribeToTopic('daily_reminder');
+      debugPrint('Subscribed to daily_reminder topic');
+    }
+
+    // 4. Listen for incoming messages while the app is in the foreground
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint('Received foreground message: ${message.notification?.title}');
 
@@ -82,42 +77,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.black,
               ),
             ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(
-                    Icons.notifications_none,
-                    size: 34,
-                    color: Colors.black,
+            IconButton(
+              icon: const Icon(
+                Icons.account_circle_outlined,
+                size: 38,
+                color: Colors.black,
+              ),
+              tooltip: 'Profile',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ProfileScreen(),
                   ),
-                  tooltip: 'Daily reminder',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ReminderSettingsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.account_circle_outlined,
-                    size: 38,
-                    color: Colors.black,
-                  ),
-                  tooltip: 'Profile',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ProfileScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ],
+                );
+              },
             ),
           ],
         ),

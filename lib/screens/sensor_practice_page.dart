@@ -3,6 +3,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:light/light.dart';
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter_compass/flutter_compass.dart';
 
 class SensorPracticePage extends StatefulWidget {
   final String taskName;
@@ -27,7 +28,7 @@ class _SensorPracticePageState extends State<SensorPracticePage> {
   bool _sensorAvailable = true;
 
   StreamSubscription<AccelerometerEvent>? _accelSubscription;
-  StreamSubscription<MagnetometerEvent>? _magSubscription;
+  StreamSubscription<CompassEvent>? _magSubscription;
   StreamSubscription<int>? _lightSubscription;
   Light? _light;
 
@@ -37,7 +38,8 @@ class _SensorPracticePageState extends State<SensorPracticePage> {
     final task = widget.taskName.toLowerCase();
 
     if (task.contains('tilt')) {
-      _accelSubscription = accelerometerEvents.listen((AccelerometerEvent event) {
+      _accelSubscription =
+          accelerometerEvents.listen((AccelerometerEvent event) {
         setState(() {
           _xAxis = event.x;
           _yAxis = event.y;
@@ -45,13 +47,15 @@ class _SensorPracticePageState extends State<SensorPracticePage> {
         });
       });
     } else if (task.contains('direction')) {
-      _magSubscription = magnetometerEvents.listen((MagnetometerEvent event) {
+      _magSubscription = FlutterCompass.events?.listen((event) {
+        final heading = event.heading;
+
+        if (!mounted || heading == null || !heading.isFinite) {
+          return;
+        }
+
         setState(() {
-          double heading = math.atan2(event.y, event.x) * (180 / math.pi);
-          if (heading < 0) {
-            heading += 360;
-          }
-          _heading = heading;
+          _heading = (heading + 360) % 360;
         });
       });
     } else if (task.contains('light')) {
@@ -104,7 +108,8 @@ class _SensorPracticePageState extends State<SensorPracticePage> {
         iconTheme: const IconThemeData(color: Colors.black),
         title: Text(
           widget.taskName,
-          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+          style:
+              const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
         ),
       ),
       body: SingleChildScrollView(

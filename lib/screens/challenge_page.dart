@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../cubits/challenge/challenge_cubit.dart';
 import '../cubits/challenge/challenge_state.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:light/light.dart';
-import '../main.dart' show reminderService;
 import '../models/challenge_result.dart';
 import '../repositories/challenge_repository.dart';
 
@@ -36,6 +36,7 @@ class _ChallengePageState extends State<ChallengePage> {
 
   double? get lockedHeading => _challengeCubit.state.lockedHeading;
   bool get directionLocked => _challengeCubit.state.directionLocked;
+  bool get directionReady => _challengeCubit.state.directionReady;
 
   double? get lockedTilt => _challengeCubit.state.lockedTilt;
   bool get tiltLocked => _challengeCubit.state.tiltLocked;
@@ -52,6 +53,7 @@ class _ChallengePageState extends State<ChallengePage> {
 
   double? currentHeading;
   double? startingHeading;
+  bool isPhoneFlat = false;
   final Stopwatch _challengeStopwatch = Stopwatch();
 
   StreamSubscription<MagnetometerEvent>? magnetometerSubscription;
@@ -73,19 +75,27 @@ class _ChallengePageState extends State<ChallengePage> {
   StreamSubscription<int>? lightSubscription;
 
   String getCardinalDirection(double degrees) {
-    const directions = [
-      'North',
-      'Northeast',
-      'East',
-      'Southeast',
-      'South',
-      'Southwest',
-      'West',
-      'Northwest',
-    ];
+    final heading = (degrees % 360 + 360) % 360;
 
-    final index = ((degrees + 22.5) ~/ 45) % 8;
-    return directions[index];
+    const directions = ['North', 'East', 'South', 'West'];
+
+    final nearestIndex = (heading / 90).round() % 4;
+    final nearestAngle = nearestIndex * 90.0;
+
+    final offset = (heading - nearestAngle + 540) % 360 - 180;
+    final angle = offset.abs();
+
+    if (angle < 0.05) {
+      return 'Due ${directions[nearestIndex]}';
+    }
+
+    final adjacentIndex = (nearestIndex + (offset > 0 ? 1 : 3)) % 4;
+
+    final formattedAngle =
+        angle.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+
+    return '$formattedAngle° ${directions[adjacentIndex]} '
+        'of ${directions[nearestIndex]}';
   }
 
   @override
@@ -108,27 +118,65 @@ class _ChallengePageState extends State<ChallengePage> {
   }
 
   void startDirectionSensor() {
+    accelerometerSubscription = accelerometerEventStream().listen((event) {
+      if (!mounted || directionLocked) return;
+
+      final tilt = math.atan2(
+            math.sqrt(event.x * event.x + event.y * event.y),
+            event.z,
+          ) *
+          (180 / math.pi);
+
+      final flat = tilt <= 10;
+
+      if (isPhoneFlat != flat) {
+        setState(() {
+          isPhoneFlat = flat;
+          currentHeading = null;
+        });
+      }
+    });
+
     magnetometerSubscription = magnetometerEventStream().listen((event) {
+      if (!mounted || !isPhoneFlat || directionLocked) return;
+
       double heading = math.atan2(event.y, event.x) * (180 / math.pi);
 
       heading = (heading + 360) % 360;
 
-      if (!mounted) return;
-
       setState(() {
         currentHeading = heading;
-        startingHeading ??= heading;
       });
     });
   }
 
+  void confirmDirectionReady() {
+    if (!isPhoneFlat || currentHeading == null || directionReady) {
+      return;
+    }
+
+    setState(() {
+      startingHeading = currentHeading;
+    });
+
+    _challengeCubit.confirmDirectionReady();
+  }
+
   void lockDirection() {
-    if (currentHeading == null || directionLocked) return;
+    if (currentHeading == null ||
+        !directionReady ||
+        directionLocked ||
+        !isPhoneFlat) {
+      return;
+    }
 
     _challengeCubit.lockDirection(currentHeading!);
 
     magnetometerSubscription?.cancel();
     magnetometerSubscription = null;
+
+    accelerometerSubscription?.cancel();
+    accelerometerSubscription = null;
   }
 
   double get directionError {
@@ -146,6 +194,22 @@ class _ChallengePageState extends State<ChallengePage> {
 
     _challengeStopwatch.stop();
 
+    // Call Firebase Cloud Function to calculate accuracy.
+    final callable =
+        FirebaseFunctions.instance.httpsCallable('calculateChallengeAccuracy');
+
+    final response = await callable.call({
+      'directionError': directionError,
+      'tiltError': tiltError,
+      'targetLight': targetLight.toDouble(),
+      'actualLight': lockedLight!.toDouble(),
+    });
+
+    final scores = Map<String, dynamic>.from(response.data as Map);
+
+    debugPrint('Accuracy calculated by Cloud Functions: $scores');
+
+    // Create result using server-calculated accuracy.
     final result = ChallengeResult(
       challengeDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
 
@@ -157,26 +221,18 @@ class _ChallengePageState extends State<ChallengePage> {
       // Completion time
       totalDurationSeconds: _challengeStopwatch.elapsed.inSeconds,
 
-      // Accuracy calculations
-      directionAccuracy: directionAccuracy,
-      tiltAccuracy: tiltAccuracy,
-      lightAccuracy: lightAccuracy,
-      accuracy: overallAccuracy,
+      // Accuracy calculated by Firebase Cloud Functions
+      directionAccuracy: (scores['directionAccuracy'] as num).toDouble(),
+      tiltAccuracy: (scores['tiltAccuracy'] as num).toDouble(),
+      lightAccuracy: (scores['lightAccuracy'] as num).toDouble(),
+      accuracy: (scores['accuracy'] as num).toDouble(),
 
-      scoringVersion: 1,
+      scoringVersion: (scores['scoringVersion'] as num).toInt(),
     );
 
     final resultId = await _challengeRepository.saveResult(result);
 
     debugPrint('Saved challenge result: $resultId');
-
-    // Challenge is done for today, so move the next reminder to tomorrow.
-    // Wrapped separately so a reminder problem never looks like a save failure.
-    try {
-      await reminderService.refresh();
-    } catch (error) {
-      debugPrint('Could not refresh reminder: $error');
-    }
 
     return resultId;
   }
@@ -328,42 +384,7 @@ class _ChallengePageState extends State<ChallengePage> {
     return (lockedLight! - targetLight).abs().round();
   }
 
-  // ACCURACY SCORING
 
-  // Direction and Tilt: 45 degrees off = 0%.
-  double angleAccuracy(double error) {
-    return (100.0 * (1.0 - error / 45.0)).clamp(0.0, 100.0).toDouble();
-  }
-
-  double get directionAccuracy {
-    return angleAccuracy(directionError);
-  }
-
-  double get tiltAccuracy {
-    return angleAccuracy(tiltError);
-  }
-
-  // Light: compare the target and actual brightness
-  // proportionally, with a 50-lux adjustment near zero.
-  double get lightAccuracy {
-    if (lockedLight == null) return 0.0;
-
-    final target = targetLight.toDouble() + 50.0;
-    final actual = lockedLight!.toDouble() + 50.0;
-
-    return (100.0 *
-            math.min(
-              target / actual,
-              actual / target,
-            ))
-        .clamp(0.0, 100.0)
-        .toDouble();
-  }
-
-  // All three tasks contribute equally.
-  double get overallAccuracy {
-    return (directionAccuracy + tiltAccuracy + lightAccuracy) / 3.0;
-  }
 
   @override
   void dispose() {
@@ -462,8 +483,7 @@ class _ChallengePageState extends State<ChallengePage> {
                           children: [
                             heading(
                               switch (kind) {
-                                SensorKind.direction =>
-                                  'Point ${targetDirection.toStringAsFixed(0)}° from North',
+                                SensorKind.direction => 'Match the Direction',
                                 SensorKind.tilt =>
                                   'Tilt ${targetTilt.abs().toStringAsFixed(0)}° '
                                       '${getTiltDirection(targetTilt)}',
@@ -475,8 +495,8 @@ class _ChallengePageState extends State<ChallengePage> {
                             labelText(
                               switch (kind) {
                                 SensorKind.direction =>
-                                  'Your target is ${getCardinalDirection(targetDirection)}. '
-                                      'Rotate your phone toward the target without seeing '
+                                  'Hold your phone flat with the screen facing up. '
+                                      'Rotate toward the target direction without seeing '
                                       'your live heading.',
                                 SensorKind.tilt =>
                                   'Tilt your phone forward to exactly 45 degrees.',
@@ -495,32 +515,54 @@ class _ChallengePageState extends State<ChallengePage> {
                   const SizedBox(height: 38),
 
                   // Sensor display
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: SizedBox(
-                      height: current == 1 ? 335 : 350,
-                      child: current == 0
-                          ? buildDirectionChallenge()
-                          : current == 1
-                              ? buildTiltChallenge()
-                              : buildLightChallenge(),
+                  if (current == 0)
+                    buildDirectionChallenge()
+                  else
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: SizedBox(
+                        height: current == 1 ? 335 : 350,
+                        child: current == 1
+                            ? buildTiltChallenge()
+                            : buildLightChallenge(),
+                      ),
                     ),
-                  ),
 
                   const SizedBox(height: 24),
 
-                  // Direction feedback
+// Direction feedback
                   if (current == 0) ...[
-                    if (!directionLocked) ...[
+                    if (!directionReady) ...[
                       labelText(
-                        currentHeading == null
-                            ? 'Waiting for compass sensor...'
-                            : 'Find the target direction!\nYour current angle is hidden.',
+                        !isPhoneFlat
+                            ? 'Place your phone flat with the screen facing up.'
+                            : currentHeading == null
+                                ? 'Waiting for compass sensor...'
+                                : "Your phone is flat. Press I'm Ready!",
                         weight: FontWeight.w800,
                         align: TextAlign.center,
                       ),
                       const SizedBox(height: 18),
-                      if (currentHeading != null)
+                      if (isPhoneFlat && currentHeading != null)
+                        Pill(
+                          text: "I'm Ready",
+                          width: 200,
+                          color: C.teal,
+                          onTap: confirmDirectionReady,
+                        ),
+                    ] else if (!directionLocked) ...[
+                      labelText(
+                        !isPhoneFlat
+                            ? 'Keep your phone flat to continue.'
+                            : currentHeading == null
+                                ? 'Waiting for compass sensor...'
+                                : 'Rotate toward your target direction!\n'
+                                    'Your current angle is hidden.',
+                        weight: FontWeight.w800,
+                        align: TextAlign.center,
+                      ),
+                      const SizedBox(height: 18),
+                      if (isPhoneFlat && currentHeading != null)
                         Pill(
                           text: 'Lock It In',
                           width: 200,
@@ -538,12 +580,16 @@ class _ChallengePageState extends State<ChallengePage> {
                         child: Column(
                           children: [
                             heading(
-                              'Your Direction: ${lockedHeading!.toStringAsFixed(1)}°',
-                              size: 20,
+                              '${directionError.toStringAsFixed(1)}° off target',
+                              size: 24,
                             ),
                             const SizedBox(height: 8),
                             labelText(
-                              '${directionError.toStringAsFixed(1)}° off target',
+                              directionError <= 5
+                                  ? 'Great accuracy!'
+                                  : directionError <= 15
+                                      ? 'So close!'
+                                      : 'Nice try!',
                               weight: FontWeight.w800,
                             ),
                           ],
@@ -673,98 +719,88 @@ class _ChallengePageState extends State<ChallengePage> {
   }
 
   // Direction challenge panel
+
   Widget buildDirectionChallenge() {
     return Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: C.purpleDark,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.explore_outlined,
-                color: Colors.white,
-                size: 85,
-              ),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: C.purpleDark,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      padding: const EdgeInsets.symmetric(
+        vertical: 24,
+        horizontal: 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(height: 20),
 
-              const SizedBox(height: 20),
-
-              // Starting direction
-              labelText(
-                'YOUR STARTING DIRECTION',
-                color: Colors.white70,
-                weight: FontWeight.w800,
-              ),
-
-              const SizedBox(height: 8),
-
-              heading(
-                startingHeading == null
-                    ? 'Reading sensor...'
-                    : '${startingHeading!.toStringAsFixed(0)}° from North',
-                size: 24,
-                color: Colors.white,
-              ),
-
-              const SizedBox(height: 5),
-
-              if (startingHeading != null)
-                labelText(
-                  'Facing ${getCardinalDirection(startingHeading!)}',
-                  color: Colors.white,
-                ),
-
-              const SizedBox(height: 30),
-
-              // Target direction
-              labelText(
-                'YOUR TARGET',
-                color: Colors.white70,
-                weight: FontWeight.w800,
-              ),
-
-              const SizedBox(height: 8),
-
-              heading(
-                '${targetDirection.toStringAsFixed(0)}° from North',
-                size: 28,
-                color: Colors.white,
-              ),
-
-              const SizedBox(height: 5),
-
-              labelText(
-                getCardinalDirection(targetDirection),
-                color: Colors.white,
-                weight: FontWeight.w800,
-              ),
-
-              // Only reveal after locking in
-              if (directionLocked) ...[
-                const SizedBox(height: 30),
-                labelText(
-                  'YOUR LOCKED DIRECTION',
-                  color: Colors.white70,
-                  weight: FontWeight.w800,
-                ),
-                const SizedBox(height: 8),
-                heading(
-                  '${lockedHeading!.toStringAsFixed(1)}°',
-                  size: 30,
-                  color: Colors.white,
-                ),
-                const SizedBox(height: 5),
-                labelText(
-                  'Facing ${getCardinalDirection(lockedHeading!)}',
-                  color: Colors.white,
-                ),
-              ],
-            ],
+          const Icon(
+            Icons.explore_outlined,
+            color: Colors.white,
+            size: 65,
           ),
-        ));
+
+          const SizedBox(height: 20),
+
+          // Starting direction
+          labelText(
+            'YOUR STARTING DIRECTION',
+            color: Colors.white70,
+            weight: FontWeight.w800,
+          ),
+
+          const SizedBox(height: 8),
+
+          heading(
+            startingHeading == null
+                ? 'Not started yet'
+                : getCardinalDirection(startingHeading!),
+            size: 24,
+            color: Colors.white,
+          ),
+
+          const SizedBox(height: 30),
+
+          // Target direction
+          labelText(
+            'YOUR TARGET',
+            color: Colors.white70,
+            weight: FontWeight.w800,
+          ),
+
+          const SizedBox(height: 8),
+
+          heading(
+            directionReady
+                ? getCardinalDirection(targetDirection)
+                : 'Press Ready to reveal',
+            size: 28,
+            color: Colors.white,
+          ),
+
+          // Only reveal after locking in
+          if (directionLocked && lockedHeading != null) ...[
+            const SizedBox(height: 30),
+            labelText(
+              'YOUR LOCKED DIRECTION',
+              color: Colors.white70,
+              weight: FontWeight.w800,
+            ),
+            const SizedBox(height: 8),
+            heading(
+              getCardinalDirection(lockedHeading!),
+              size: 24,
+              color: Colors.white,
+            ),
+          ],
+
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
   }
 
   // Tilt challenge panel
