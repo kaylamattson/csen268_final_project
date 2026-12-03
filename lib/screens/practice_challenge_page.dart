@@ -124,7 +124,7 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
               180 /
               math.pi;
 
-          final flat = tilt <= 10;
+          final flat = tilt <= 25;
 
           if (isPhoneFlat != flat) {
             setState(() {
