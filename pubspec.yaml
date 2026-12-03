@@ -5,19 +5,20 @@ version: 1.0.0+1
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
-  cloud_firestore: ^7.1.0
-  firebase_auth: ^7.0.1
-  firebase_core: ^5.1.0
-  firebase_messaging: ^17.0.1
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  firebase_messaging: ^17.1.0
+  cloud_functions: ^7.1.0
   flutter:
     sdk: flutter
   share_plus: ^10.1.2
   flutter_bloc: ^9.1.1
-  flutter_compass: ^0.8.1
+  flutter_compass:
+    path: packages/flutter_compass
   intl: ^0.20.3
   light: ^5.0.0
   sensors_plus: ^7.1.1
-  cloud_functions: ^7.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

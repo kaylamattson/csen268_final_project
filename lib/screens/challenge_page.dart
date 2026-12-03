@@ -19,6 +19,7 @@ import '../widgets/pill_button.dart';
 import '../widgets/sensor_badge.dart';
 import 'completion_page.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter_compass/flutter_compass.dart';
 
 class ChallengePage extends StatefulWidget {
   final int initialTask;
@@ -56,7 +57,7 @@ class _ChallengePageState extends State<ChallengePage> {
   bool isPhoneFlat = false;
   final Stopwatch _challengeStopwatch = Stopwatch();
 
-  StreamSubscription<MagnetometerEvent>? magnetometerSubscription;
+  StreamSubscription<CompassEvent>? magnetometerSubscription;
 
   // Tilt Challenge
   static const double targetTilt = -45.0;
@@ -127,7 +128,7 @@ class _ChallengePageState extends State<ChallengePage> {
           ) *
           (180 / math.pi);
 
-      final flat = tilt <= 10;
+      final flat = tilt <= 25;
 
       if (isPhoneFlat != flat) {
         setState(() {
@@ -137,15 +138,15 @@ class _ChallengePageState extends State<ChallengePage> {
       }
     });
 
-    magnetometerSubscription = magnetometerEventStream().listen((event) {
+    magnetometerSubscription = FlutterCompass.events?.listen((event) {
       if (!mounted || !isPhoneFlat || directionLocked) return;
 
-      double heading = math.atan2(event.y, event.x) * (180 / math.pi);
+      final heading = event.heading;
 
-      heading = (heading + 360) % 360;
+      if (heading == null || !heading.isFinite) return;
 
       setState(() {
-        currentHeading = heading;
+        currentHeading = (heading + 360) % 360;
       });
     });
   }
@@ -383,8 +384,6 @@ class _ChallengePageState extends State<ChallengePage> {
 
     return (lockedLight! - targetLight).abs().round();
   }
-
-
 
   @override
   void dispose() {
