@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import '../theme/app_colors.dart';
 import '../models/sensor_kind.dart';
 import '../widgets/app_text.dart';
@@ -9,57 +8,8 @@ import '../widgets/task_card.dart';
 import 'challenge_page.dart';
 import 'profile_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    _setupNotifications();
-  }
-
-  Future<void> _setupNotifications() async {
-    FirebaseMessaging messaging = FirebaseMessaging.instance;
-
-    // 1. Request notification permissions for iOS / Android 13+
-    NotificationSettings settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-
-    debugPrint('User granted permission: ${settings.authorizationStatus}');
-
-    // 2. Get the unique FCM token for testing or backend targeting
-    String? token = await messaging.getToken();
-    debugPrint("FCM Device Token: $token");
-
-    // 3. Subscribe this device to the daily reminder topic.
-    //    The Firebase Console campaign sends to this topic every day.
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      await messaging.subscribeToTopic('daily_reminder');
-      debugPrint('Subscribed to daily_reminder topic');
-    }
-
-    // 4. Listen for incoming messages while the app is in the foreground
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      debugPrint('Received foreground message: ${message.notification?.title}');
-
-      if (message.notification != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                '${message.notification?.title}: ${message.notification?.body}'),
-          ),
-        );
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
