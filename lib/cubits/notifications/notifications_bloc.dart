@@ -69,14 +69,39 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
     if (id == null || user == null) return;
 
     try {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+      final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
+
+      // Respect the user's choice to turn notifications off.
+      final snap = await ref.get();
+      if (snap.data()?['reminderEnabled'] == false) {
+        debugPrint('Notifications are turned off; not saving installation ID');
+        return;
+      }
+
+      await ref.set({
         'fcmToken': id,
         'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
+        'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       }, SetOptions(merge: true));
       debugPrint('Saved installation ID to Firestore');
     } catch (error) {
       debugPrint('Could not save installation ID: $error');
     }
+  }
+
+  // Called when the user turns notifications back on. Returns false if the
+  // system permission is denied.
+  Future<bool> enableNotifications() async {
+    settings = await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    if (settings?.authorizationStatus != AuthorizationStatus.authorized) {
+      return false;
+    }
+    await onInstallationID();
+    return true;
   }
 
   void init() async {

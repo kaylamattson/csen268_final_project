@@ -5,28 +5,40 @@ const {getMessaging} = require("firebase-admin/messaging");
 
 initializeApp();
 
-// All users get the reminder at this time in this timezone.
-const TIME_ZONE = "America/Los_Angeles";
-const SCHEDULE = "0 19 * * *"; // every day at 7:00 PM
+const WINDOW_MINUTES = 15;
 
+// Runs every 15 minutes. Each user has their own reminder time, stored as
+// local hour/minute plus their UTC offset, so we convert "now" to each
+// user's local time and check whether their reminder falls in this window.
 exports.sendDailyReminders = onSchedule(
-    {schedule: SCHEDULE, timeZone: TIME_ZONE},
+    {schedule: "*/15 * * * *", timeZone: "America/Los_Angeles"},
     async () => {
       const db = getFirestore();
-
-      // Today's date as YYYY-MM-DD in the schedule's timezone.
-      // This matches the challengeDate your app saves with each result.
-      const today = new Intl.DateTimeFormat("en-CA", {
-        timeZone: TIME_ZONE,
-      }).format(new Date());
-
+      const now = Date.now();
       const users = await db.collection("users").get();
 
-      // Find users with a token who have NOT finished today's challenge.
       const recipients = [];
       await Promise.all(users.docs.map(async (doc) => {
         const token = doc.get("fcmToken");
         if (!token) return;
+        if (doc.get("reminderEnabled") === false) return;
+
+        const offset = doc.get("utcOffsetMinutes") ?? -480;
+        const hour = doc.get("reminderHour") ?? 19;
+        const minute = doc.get("reminderMinute") ?? 0;
+
+        // The user's current local time.
+        const local = new Date(now + offset * 60000);
+        const localMinutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+        const windowStart =
+          Math.floor(localMinutes / WINDOW_MINUTES) * WINDOW_MINUTES;
+        const preferred = hour * 60 + minute;
+
+        if (preferred < windowStart ||
+            preferred >= windowStart + WINDOW_MINUTES) return;
+
+        // The user's local date, matching the challengeDate the app saves.
+        const today = local.toISOString().slice(0, 10);
 
         const done = await doc.ref
             .collection("results")
@@ -39,10 +51,8 @@ exports.sendDailyReminders = onSchedule(
         }
       }));
 
-      console.log(`Today ${today}: sending to ${recipients.length} of ` +
-        `${users.size} users`);
+      console.log(`Sending to ${recipients.length} of ${users.size} users`);
 
-      // sendEach accepts up to 500 messages at a time.
       for (let i = 0; i < recipients.length; i += 500) {
         const chunk = recipients.slice(i, i + 500);
 
@@ -56,7 +66,6 @@ exports.sendDailyReminders = onSchedule(
             })),
         );
 
-        // Remove tokens that are no longer valid (app uninstalled, etc.).
         await Promise.all(response.responses.map(async (res, idx) => {
           if (!res.success && res.error &&
               res.error.code === "messaging/registration-token-not-registered") {
