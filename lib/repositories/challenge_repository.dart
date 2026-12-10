@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 
 import '../models/challenge_result.dart';
 
@@ -23,7 +24,8 @@ class ChallengeRepository {
     return user.uid;
   }
 
-  CollectionReference<Map<String, dynamic>> get _results {
+ 
+CollectionReference<Map<String, dynamic>> get _results {
     return _firestore.collection('users').doc(_userId).collection('results');
   }
 
@@ -53,4 +55,14 @@ class ChallengeRepository {
     return snapshot.docs.map(ChallengeResult.fromFirestore).toList();
   }
 
+  // Check whether the signed-in user has already completed today's challenge.
+  Future<bool> hasCompletedChallengeToday() async {
+    final todayKey = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final snapshot = await _results
+        .where('challengeDate', isEqualTo: todayKey)
+        .limit(1)
+        .get();
+
+    return snapshot.docs.isNotEmpty;
+  }
 }

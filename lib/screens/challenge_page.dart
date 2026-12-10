@@ -49,8 +49,10 @@ class _ChallengePageState extends State<ChallengePage> {
   bool _savingResults = false;
   final ChallengeRepository _challengeRepository = ChallengeRepository();
 
+  late final String _todayKey;
+
   // Direction Challenge
-  static const double targetDirection = 120.0;
+  late final double targetDirection;
 
   double? currentHeading;
   double? startingHeading;
@@ -60,14 +62,14 @@ class _ChallengePageState extends State<ChallengePage> {
   StreamSubscription<CompassEvent>? magnetometerSubscription;
 
   // Tilt Challenge
-  static const double targetTilt = -45.0;
+  late final double targetTilt;
 
   double? currentTilt;
 
   StreamSubscription<AccelerometerEvent>? accelerometerSubscription;
 
   // Light Challenge
-  static const int targetLight = 500;
+  late final int targetLight;
 
   int? currentLight;
 
@@ -102,6 +104,12 @@ class _ChallengePageState extends State<ChallengePage> {
   @override
   void initState() {
     super.initState();
+
+    _todayKey = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final dailyTargets = _DailyTargets.forDateKey(_todayKey);
+    targetDirection = dailyTargets.direction;
+    targetTilt = dailyTargets.tilt;
+    targetLight = dailyTargets.light;
 
     _challengeCubit = ChallengeCubit(
       initialTask: widget.initialTask,
@@ -212,7 +220,7 @@ class _ChallengePageState extends State<ChallengePage> {
 
     // Create result using server-calculated accuracy.
     final result = ChallengeResult(
-      challengeDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+      challengeDate: _todayKey,
 
       // Original measurements
       directionError: directionError,
@@ -486,7 +494,7 @@ class _ChallengePageState extends State<ChallengePage> {
                                 SensorKind.tilt =>
                                   'Tilt ${targetTilt.abs().toStringAsFixed(0)}° '
                                       '${getTiltDirection(targetTilt)}',
-                                SensorKind.light => 'Match 500 Lux',
+                                SensorKind.light => 'Match $targetLight Lux',
                               },
                               size: 20,
                             ),
@@ -498,10 +506,11 @@ class _ChallengePageState extends State<ChallengePage> {
                                       'Rotate toward the target direction without seeing '
                                       'your live heading.',
                                 SensorKind.tilt =>
-                                  'Tilt your phone forward to exactly 45 degrees.',
+                                  'Tilt your phone ${getTiltDirection(targetTilt).toLowerCase()} '
+                                      'to ${targetTilt.abs().toStringAsFixed(0)} degrees.',
                                 SensorKind.light =>
                                   'Cover or uncover the light sensor to match '
-                                      '500 lux without seeing your live reading.',
+                                      '$targetLight lux without seeing your live reading.',
                               },
                               size: 14,
                             ),
@@ -617,7 +626,8 @@ class _ChallengePageState extends State<ChallengePage> {
                         ),
                     ] else if (!tiltLocked) ...[
                       labelText(
-                        'Tilt toward 45°!\nYour current angle is hidden.',
+                        'Tilt toward ${targetTilt.abs().toStringAsFixed(0)}°!\n'
+                            'Your current angle is hidden.',
                         weight: FontWeight.w800,
                         align: TextAlign.center,
                       ),
@@ -660,7 +670,8 @@ class _ChallengePageState extends State<ChallengePage> {
                             ? lightSensorError!
                             : currentLight == null
                                 ? 'Waiting for light sensor...'
-                                : 'Match 500 lux!\nYour current reading is hidden.',
+                                : 'Match $targetLight lux!\n'
+                                    'Your current reading is hidden.',
                         weight: FontWeight.w800,
                         align: TextAlign.center,
                       ),
@@ -951,6 +962,42 @@ class _ChallengePageState extends State<ChallengePage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DailyTargets {
+  final double direction;
+  final double tilt;
+  final int light;
+
+  const _DailyTargets({
+    required this.direction,
+    required this.tilt,
+    required this.light,
+  });
+
+  factory _DailyTargets.forDateKey(String dateKey) {
+    var hash = 2166136261;
+    for (final codeUnit in dateKey.codeUnits) {
+      hash ^= codeUnit;
+      hash = (hash * 16777619) & 0x7fffffff;
+    }
+
+    final rng = math.Random(hash);
+
+    final direction = rng.nextInt(360).toDouble();
+
+    final tiltMagnitude = 15 + rng.nextInt(46);
+    final tiltSign = rng.nextBool() ? -1.0 : 1.0;
+    final tilt = tiltSign * tiltMagnitude.toDouble();
+
+    final light = (2 + rng.nextInt(19)) * 50;
+
+    return _DailyTargets(
+      direction: direction,
+      tilt: tilt,
+      light: light,
     );
   }
 }
