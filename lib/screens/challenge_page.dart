@@ -7,7 +7,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
-import 'package:light/light.dart';
+import '../services/flashlight_controller.dart';
 import '../models/challenge_result.dart';
 import '../repositories/challenge_repository.dart';
 
@@ -49,8 +49,10 @@ class _ChallengePageState extends State<ChallengePage> {
   bool _savingResults = false;
   final ChallengeRepository _challengeRepository = ChallengeRepository();
 
+  late final String _todayKey;
+
   // Direction Challenge
-  static const double targetDirection = 120.0;
+  late final double targetDirection;
 
   double? currentHeading;
   double? startingHeading;
@@ -60,20 +62,18 @@ class _ChallengePageState extends State<ChallengePage> {
   StreamSubscription<CompassEvent>? magnetometerSubscription;
 
   // Tilt Challenge
-  static const double targetTilt = -45.0;
+  late final double targetTilt;
 
   double? currentTilt;
 
   StreamSubscription<AccelerometerEvent>? accelerometerSubscription;
 
-  // Light Challenge
-  static const int targetLight = 500;
-
-  int? currentLight;
-
-  String? lightSensorError;
-
-  StreamSubscription<int>? lightSubscription;
+  // Flashlight Challenge (replaces ambient light only).
+  late final int targetLight;
+  final FlashlightController _flashlight = FlashlightController();
+  double flashlightPercent = 50;
+  bool flashlightReady = false;
+  String? flashlightError;
 
   String getCardinalDirection(double degrees) {
     final heading = (degrees % 360 + 360) % 360;
@@ -103,6 +103,12 @@ class _ChallengePageState extends State<ChallengePage> {
   void initState() {
     super.initState();
 
+    _todayKey = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final dailyTargets = _DailyTargets.forDateKey(_todayKey);
+    targetDirection = dailyTargets.direction;
+    targetTilt = dailyTargets.tilt;
+    targetLight = dailyTargets.light;
+
     _challengeCubit = ChallengeCubit(
       initialTask: widget.initialTask,
     );
@@ -114,7 +120,7 @@ class _ChallengePageState extends State<ChallengePage> {
     } else if (current == 1) {
       startTiltSensor();
     } else if (current == 2) {
-      startLightSensor();
+      startFlashlight();
     }
   }
 
@@ -212,7 +218,7 @@ class _ChallengePageState extends State<ChallengePage> {
 
     // Create result using server-calculated accuracy.
     final result = ChallengeResult(
-      challengeDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+      challengeDate: _todayKey,
 
       // Original measurements
       directionError: directionError,
@@ -225,10 +231,14 @@ class _ChallengePageState extends State<ChallengePage> {
       // Accuracy calculated by Firebase Cloud Functions
       directionAccuracy: (scores['directionAccuracy'] as num).toDouble(),
       tiltAccuracy: (scores['tiltAccuracy'] as num).toDouble(),
-      lightAccuracy: (scores['lightAccuracy'] as num).toDouble(),
-      accuracy: (scores['accuracy'] as num).toDouble(),
+      // Flashlight uses percentage-point error, not the old lux formula.
+      lightAccuracy: lightAccuracy,
+      accuracy: ((scores['directionAccuracy'] as num).toDouble() +
+              (scores['tiltAccuracy'] as num).toDouble() +
+              lightAccuracy) /
+          3.0,
 
-      scoringVersion: (scores['scoringVersion'] as num).toInt(),
+      scoringVersion: 2,
     );
 
     final resultId = await _challengeRepository.saveResult(result);
@@ -264,7 +274,7 @@ class _ChallengePageState extends State<ChallengePage> {
         accelerometerSubscription?.cancel();
         accelerometerSubscription = null;
 
-        startLightSensor();
+        startFlashlight();
       }
     } else {
       setState(() {
@@ -348,48 +358,63 @@ class _ChallengePageState extends State<ChallengePage> {
     return difference.abs();
   }
 
-  void startLightSensor() {
-    lightSubscription?.cancel();
+  Future<void> startFlashlight() async {
+    setState(() {
+      flashlightPercent = 50;
+      flashlightReady = false;
+      flashlightError = null;
+    });
 
-    lightSubscription = Light().lightSensorStream.listen(
-      (lux) {
-        if (!mounted || lightLocked) return;
+    try {
+      await _flashlight.setBrightness(flashlightPercent);
+      if (!mounted) return;
+      setState(() => flashlightReady = true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => flashlightError = 'Flashlight unavailable: $error');
+    }
+  }
 
-        setState(() {
-          currentLight = lux;
-          lightSensorError = null;
-        });
-      },
-      onError: (Object error) {
-        if (!mounted) return;
+  void updateFlashlight(double value) {
+    if (lightLocked || !flashlightReady) return;
 
-        setState(() {
-          lightSensorError = 'Light sensor unavailable: $error';
-        });
-      },
-    );
+    setState(() => flashlightPercent = value);
+    _flashlight.setBrightness(value).catchError((Object error) {
+      if (!mounted) return;
+      setState(() {
+        flashlightReady = false;
+        flashlightError = 'Could not change flashlight: $error';
+      });
+    });
   }
 
   void lockLight() {
-    if (currentLight == null || lightLocked) return;
+    if (lightLocked || !flashlightReady) return;
 
-    _challengeCubit.lockLight(currentLight!.toDouble());
-
-    lightSubscription?.cancel();
-    lightSubscription = null;
+    _challengeCubit.lockLight(flashlightPercent.round().toDouble());
+    _flashlight.turnOff().catchError((Object error) {
+      debugPrint('Failed to turn off flashlight: $error');
+    });
   }
 
   int get lightError {
     if (lockedLight == null) return 0;
-
     return (lockedLight! - targetLight).abs().round();
+  }
+
+  // New flashlight score: 1 point deducted per percentage point off target.
+  double get lightAccuracy {
+    if (lockedLight == null) return 0.0;
+    return (100.0 - lightError).clamp(0.0, 100.0).toDouble();
   }
 
   @override
   void dispose() {
     magnetometerSubscription?.cancel();
     accelerometerSubscription?.cancel();
-    lightSubscription?.cancel();
+    _flashlight.turnOff().catchError((Object error) {
+      debugPrint('Failed to turn off flashlight: $error');
+    });
 
     _challengeCubit.close();
 
@@ -486,7 +511,8 @@ class _ChallengePageState extends State<ChallengePage> {
                                 SensorKind.tilt =>
                                   'Tilt ${targetTilt.abs().toStringAsFixed(0)}° '
                                       '${getTiltDirection(targetTilt)}',
-                                SensorKind.light => 'Match 500 Lux',
+                                SensorKind.light =>
+                                  'Match $targetLight% Flashlight',
                               },
                               size: 20,
                             ),
@@ -498,10 +524,11 @@ class _ChallengePageState extends State<ChallengePage> {
                                       'Rotate toward the target direction without seeing '
                                       'your live heading.',
                                 SensorKind.tilt =>
-                                  'Tilt your phone forward to exactly 45 degrees.',
+                                  'Tilt your phone ${getTiltDirection(targetTilt).toLowerCase()} '
+                                      'to ${targetTilt.abs().toStringAsFixed(0)} degrees.',
                                 SensorKind.light =>
-                                  'Cover or uncover the light sensor to match '
-                                      '500 lux without seeing your live reading.',
+                                  'Use the slider to set your flashlight to '
+                                      '$targetLight%. Your selected value is hidden.',
                               },
                               size: 14,
                             ),
@@ -617,7 +644,8 @@ class _ChallengePageState extends State<ChallengePage> {
                         ),
                     ] else if (!tiltLocked) ...[
                       labelText(
-                        'Tilt toward 45°!\nYour current angle is hidden.',
+                        'Tilt toward ${targetTilt.abs().toStringAsFixed(0)}°!\n'
+                        'Your current angle is hidden.',
                         weight: FontWeight.w800,
                         align: TextAlign.center,
                       ),
@@ -652,20 +680,21 @@ class _ChallengePageState extends State<ChallengePage> {
                         ),
                       ),
                   ] else ...[
-                    // LIGHT CHALLENGE
+                    // FLASHLIGHT CHALLENGE
 
                     if (!lightLocked) ...[
                       labelText(
-                        lightSensorError != null
-                            ? lightSensorError!
-                            : currentLight == null
-                                ? 'Waiting for light sensor...'
-                                : 'Match 500 lux!\nYour current reading is hidden.',
+                        flashlightError != null
+                            ? flashlightError!
+                            : !flashlightReady
+                                ? 'Starting flashlight...'
+                                : 'Match $targetLight%!\n'
+                                    'Your selected level is hidden.',
                         weight: FontWeight.w800,
                         align: TextAlign.center,
                       ),
                       const SizedBox(height: 18),
-                      if (currentLight != null)
+                      if (flashlightReady && flashlightError == null)
                         Pill(
                           text: 'Lock It In',
                           width: 200,
@@ -683,12 +712,12 @@ class _ChallengePageState extends State<ChallengePage> {
                         child: Column(
                           children: [
                             heading(
-                              'Your Light: ${lockedLight!.toStringAsFixed(0)} lux',
+                              'Your Flashlight: ${lockedLight!.toStringAsFixed(0)}%',
                               size: 20,
                             ),
                             const SizedBox(height: 8),
                             labelText(
-                              '$lightError lux off target',
+                              '$lightError percentage points off target',
                               weight: FontWeight.w800,
                             ),
                           ],
@@ -903,54 +932,112 @@ class _ChallengePageState extends State<ChallengePage> {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: 20,
-            vertical: 28,
+            vertical: 16,
           ),
           child: Column(
             children: [
               const Icon(
-                Icons.light_mode_outlined,
+                Icons.flashlight_on_outlined,
                 color: C.ink,
-                size: 75,
+                size: 42,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
               labelText(
                 'YOUR TARGET',
                 color: C.ink,
                 weight: FontWeight.w800,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               heading(
-                '$targetLight lux',
-                size: 44,
+                '$targetLight%',
+                size: 36,
                 color: C.ink,
               ),
-              const SizedBox(height: 24),
-              labelText(
-                'Cover or uncover your phone\'s '
-                'light sensor to match the target.',
-                color: C.ink,
-                size: 14,
-                align: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              labelText(
-                'Your live light reading is hidden.',
-                color: C.ink,
-                weight: FontWeight.w800,
-                align: TextAlign.center,
-              ),
-              if (lightLocked) ...[
-                const SizedBox(height: 24),
+              const SizedBox(height: 8),
+              if (!lightLocked) ...[
+                // Flashlight brightness slider
+                Slider(
+                  min: 1,
+                  max: 100,
+                  divisions: 99,
+                  value: flashlightPercent,
+                  onChanged: flashlightReady ? updateFlashlight : null,
+                  activeColor: C.ink,
+                ),
+
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Dimmer'),
+                    Text('Brighter'),
+                  ],
+                ),
+
+                const SizedBox(height: 10),
+
+                labelText(
+                  'Slide to adjust the flashlight. '
+                  'Your selected percentage is hidden.',
+                  size: 14,
+                  color: C.ink,
+                  align: TextAlign.center,
+                ),
+
+                const SizedBox(height: 8),
+
+                labelText(
+                  FlashlightController.isSimulation
+                      ? 'Simulated flashlight (Android)'
+                      : 'Real iPhone flashlight',
+                  color: C.ink,
+                  size: 12,
+                ),
+              ] else
                 heading(
                   'Locked In!',
                   size: 24,
                   color: C.ink,
                 ),
-              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DailyTargets {
+  final double direction;
+  final double tilt;
+  final int light;
+
+  const _DailyTargets({
+    required this.direction,
+    required this.tilt,
+    required this.light,
+  });
+
+  factory _DailyTargets.forDateKey(String dateKey) {
+    var hash = 2166136261;
+    for (final codeUnit in dateKey.codeUnits) {
+      hash ^= codeUnit;
+      hash = (hash * 16777619) & 0x7fffffff;
+    }
+
+    final rng = math.Random(hash);
+
+    final direction = rng.nextInt(360).toDouble();
+
+    final tiltMagnitude = 15 + rng.nextInt(46);
+    final tiltSign = rng.nextBool() ? -1.0 : 1.0;
+    final tilt = tiltSign * tiltMagnitude.toDouble();
+
+    final light = 67; // Flashlight target is a percentage, not lux.
+
+    return _DailyTargets(
+      direction: direction,
+      tilt: tilt,
+      light: light,
     );
   }
 }

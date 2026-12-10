@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:light/light.dart';
+import '../services/flashlight_controller.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 
@@ -25,7 +25,9 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
 
   StreamSubscription<CompassEvent>? compassSubscription;
   StreamSubscription<AccelerometerEvent>? tiltSubscription;
-  StreamSubscription<int>? lightSubscription;
+  final FlashlightController _flashlight = FlashlightController();
+  double flashlightPercent = 50;
+  bool flashlightReady = false;
 
   double? currentReading;
   double? startingHeading;
@@ -61,7 +63,7 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
         return (15 + random.nextInt(61)).toDouble();
 
       case SensorKind.light:
-        return random.nextInt(40001).toDouble();
+        return (20 + random.nextInt(71)).toDouble();
     }
   }
 
@@ -159,13 +161,41 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
         onError: handleSensorError,
       );
     } else {
-      lightSubscription = Light().lightSensorStream.listen(
-        (lux) {
-          updateReading(lux.toDouble());
-        },
-        onError: handleSensorError,
-      );
+      startFlashlight();
     }
+  }
+
+  Future<void> startFlashlight() async {
+    if (!isLight) return;
+    setState(() {
+      flashlightPercent = 50;
+      currentReading = 50;
+      flashlightReady = false;
+      sensorError = null;
+    });
+    try {
+      await _flashlight.setBrightness(50);
+      if (!mounted || !isLight || isLocked) return;
+      setState(() => flashlightReady = true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => sensorError = 'Flashlight unavailable: $error');
+    }
+  }
+
+  void changeFlashlight(double value) {
+    if (!isLight || isLocked || !flashlightReady) return;
+    setState(() {
+      flashlightPercent = value;
+      currentReading = value;
+    });
+    _flashlight.setBrightness(value).catchError((Object error) {
+      if (!mounted) return;
+      setState(() {
+        flashlightReady = false;
+        sensorError = 'Flashlight unavailable: $error';
+      });
+    });
   }
 
   void handleSensorError(Object error) {
@@ -221,11 +251,17 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
     }
 
     if (isTilt && !tiltReady) return;
+    if (isLight && !flashlightReady) return;
 
     setState(() {
       lockedReading = currentReading;
       isLocked = true;
     });
+    if (isLight) {
+      _flashlight.turnOff().catchError((Object error) {
+        debugPrint('Failed to turn off flashlight: $error');
+      });
+    }
   }
 
   double get error {
@@ -260,19 +296,20 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
         isPhoneFlat = false;
       }
     });
+    if (isLight) startFlashlight();
   }
 
   String get taskTitle {
     if (isDirection) return 'Direction Practice';
     if (isTilt) return 'Tilt Practice';
-    return 'Light Practice';
+    return 'Flashlight Practice';
   }
 
-  String get unit => isLight ? 'lux' : '°';
+  String get unit => isLight ? '%' : '°';
 
   String formatValue(double value) {
     if (isLight) {
-      return '${value.toStringAsFixed(0)} lux';
+      return '${value.toStringAsFixed(0)}%';
     }
 
     return '${value.toStringAsFixed(1)}°';
@@ -288,7 +325,11 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
   void dispose() {
     compassSubscription?.cancel();
     tiltSubscription?.cancel();
-    lightSubscription?.cancel();
+    if (isLight) {
+      _flashlight.turnOff().catchError((Object error) {
+        debugPrint('Failed to turn off flashlight: $error');
+      });
+    }
     super.dispose();
   }
 
@@ -300,7 +341,8 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
     final bool canLock = currentReading != null &&
         !isLocked &&
         (!isTilt || tiltReady) &&
-        (!isDirection || (directionReady && isPhoneFlat));
+        (!isDirection || (directionReady && isPhoneFlat)) &&
+        (!isLight || flashlightReady);
 
     final bool canConfirmReady = isDirection
         ? isPhoneFlat && currentReading != null
@@ -349,8 +391,10 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
                     : isDirection
                         ? 'Keep your phone flat and rotate toward '
                             'the target without seeing your live heading.'
-                        : 'Make your best guess without seeing '
-                            'your live sensor reading.',
+                        : isLight
+                            ? 'Adjust the flashlight without seeing your selected percentage.'
+                            : 'Make your best guess without seeing '
+                                'your live sensor reading.',
                 textAlign: TextAlign.center,
               ),
 
@@ -374,7 +418,7 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
                           ? Icons.explore_outlined
                           : isTilt
                               ? Icons.screen_rotation_outlined
-                              : Icons.light_mode_outlined,
+                              : Icons.flashlight_on_outlined,
                       size: 65,
                       color: isDirection ? Colors.white : Colors.black87,
                     ),
@@ -501,11 +545,27 @@ class _PracticeChallengePageState extends State<PracticeChallengePage> {
                           'Lift the top edge of your phone.',
                           textAlign: TextAlign.center,
                         ),
-                      if (isLight)
+                      if (isLight) ...[
+                        const SizedBox(height: 8),
                         const Text(
-                          'Adjust the light reaching the sensor.',
+                          'Slide to change the flashlight brightness. Your selected percentage is hidden.',
                           textAlign: TextAlign.center,
                         ),
+                        if (!isLocked) ...[
+                          const SizedBox(height: 12),
+                          Slider(
+                            min: 1,
+                            max: 100,
+                            divisions: 99,
+                            value: flashlightPercent,
+                            onChanged: flashlightReady ? changeFlashlight : null,
+                          ),
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [Text('Dimmer'), Text('Brighter')],
+                          ),
+                        ],
+                      ],
                     ],
                   ],
                 ),
