@@ -7,6 +7,9 @@ import 'screens/splash_screen.dart';
 import 'firebase_options.dart';
 import 'cubits/notifications/notifications_bloc.dart';
 
+final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -30,6 +33,7 @@ class SensleApp extends StatelessWidget {
         child: MaterialApp(
           title: 'Sensle',
           debugShowCheckedModeBanner: false,
+          scaffoldMessengerKey: scaffoldMessengerKey,
           theme: ThemeData(
             useMaterial3: true,
             scaffoldBackgroundColor: Colors.white,
@@ -44,7 +48,7 @@ class SensleApp extends StatelessWidget {
                 if (state is NotificationsReceivedState) {
                   final n = state.message.notification;
                   if (n != null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    scaffoldMessengerKey.currentState?.showSnackBar(
                       SnackBar(content: Text('${n.title}: ${n.body}')),
                     );
                   }
