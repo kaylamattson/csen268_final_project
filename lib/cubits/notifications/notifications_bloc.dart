@@ -129,7 +129,13 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
         debugPrint('Error getting Firebase Installation ID: $err');
       },
     );
-    await messaging.register();
+    try {
+      await messaging.register();
+    } on FirebaseException catch (e) {
+      debugPrint('Firebase Messaging registration failed (${e.code}): ${e.message}');
+    } catch (e) {
+      debugPrint('Unexpected error registering Firebase Messaging: $e');
+    }
 
     // The user may sign in after the app starts, so save again on sign-in.
     authSubscription = FirebaseAuth.instance.authStateChanges().listen((_) {

@@ -65,4 +65,33 @@ CollectionReference<Map<String, dynamic>> get _results {
 
     return snapshot.docs.isNotEmpty;
   }
+  Future<int> getCurrentStreak() async {
+    final results = await getResults(); // use your existing fetch method name here
+    if (results.isEmpty) return 0;
+
+    final completedDates = results
+        .map((r) => r.challengeDate)
+        .where((d) => d.isNotEmpty)
+        .toSet();
+
+    int streak = 0;
+    DateTime checkDate = DateTime.now();
+
+    while (true) {
+      final dateKey = '${checkDate.year.toString().padLeft(4, '0')}-'
+          '${checkDate.month.toString().padLeft(2, '0')}-'
+          '${checkDate.day.toString().padLeft(2, '0')}';
+
+      if (completedDates.contains(dateKey)) {
+        streak++;
+        checkDate = checkDate.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+
+    return streak;
+  }
 }
+
+

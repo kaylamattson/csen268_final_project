@@ -6,6 +6,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../cubits/notifications/notifications_bloc.dart';
 import 'login_screen.dart';
 
+import '../cubits/notifications/notifications_bloc.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_text.dart';
+import '../widgets/pill_button.dart';
+import 'login_screen.dart';
+
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -154,101 +160,124 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: const Color(0xFFFFFBF7),
       appBar: AppBar(
         backgroundColor: const Color(0xFFFFFBF7),
-        title: const Text(
-          'Profile',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 26,
-          ),
-        ),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: const IconThemeData(color: C.ink),
+        title: heading('Profile', size: 24, color: C.ink),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           children: [
-            const SizedBox(height: 45),
-            const CircleAvatar(
-              radius: 48,
-              backgroundColor: Color(0xFFE5D7F0),
-              child: Icon(
-                Icons.person_outline,
-                size: 55,
-                color: Color(0xFF765A91),
+            const SizedBox(height: 16),
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                color: C.pale,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: C.teal.withValues(alpha: 0.45),
+                  width: 2,
+                ),
+              ),
+              child: const Icon(
+                Icons.person_outline_rounded,
+                size: 50,
+                color: C.ink,
               ),
             ),
-            const SizedBox(height: 22),
-            const Text(
-              'My Account',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 27,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
+            const SizedBox(height: 18),
+            heading('My Account', size: 28, color: Colors.black),
+            const SizedBox(height: 6),
+            labelText(
               user?.email ?? 'No email available',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                color: Color(0xFF68767A),
-              ),
+              align: TextAlign.center,
+              size: 15,
+              color: const Color(0xFF68767A),
             ),
             const SizedBox(height: 35),
 
             // Notification settings
             Container(
+              width: double.infinity,
               decoration: BoxDecoration(
-                color: const Color(0xFFF3ECF8),
-                borderRadius: BorderRadius.circular(18),
+                color: C.pale,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: C.teal.withValues(alpha: 0.35)),
               ),
               child: _loadingReminder
                   ? const Padding(
                       padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(
+                        child: CircularProgressIndicator(color: C.teal),
+                      ),
                     )
                   : Column(
                       children: [
                         SwitchListTile(
-                          title: const Text(
-                            'Notifications',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: const Text(
-                            'Daily reminder, skipped on days you have already finished the challenge',
+                          activeThumbColor: Colors.white,
+                          activeTrackColor: C.teal,
+                          title: heading('Notifications', size: 17, color: C.ink),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: labelText(
+                              'Daily reminder, skipped on days you have already finished the challenge.',
+                              size: 13,
+                              color: const Color(0xFF3E5256),
+                            ),
                           ),
                           value: _reminderEnabled,
                           onChanged: _toggleReminders,
                         ),
+                        Divider(
+                          height: 1,
+                          indent: 16,
+                          endIndent: 16,
+                          color: C.teal.withValues(alpha: 0.2),
+                        ),
                         ListTile(
                           enabled: _reminderEnabled,
-                          title: const Text('Reminder time'),
-                          subtitle: Text(_reminderTime.format(context)),
-                          trailing: const Icon(Icons.access_time),
+                          leading: Icon(
+                            Icons.access_time_rounded,
+                            color: _reminderEnabled ? C.ink : Colors.black38,
+                          ),
+                          title: labelText(
+                            'Reminder time',
+                            size: 15,
+                            color: _reminderEnabled ? Colors.black : Colors.black38,
+                          ),
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              _reminderTime.format(context),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: _reminderEnabled ? C.ink : Colors.black38,
+                              ),
+                            ),
+                          ),
                           onTap: _reminderEnabled ? _pickReminderTime : null,
                         ),
                       ],
                     ),
             ),
 
-            const SizedBox(height: 30),
-            SizedBox(
+            const SizedBox(height: 28),
+            Pill(
+              text: isLoggingOut ? 'Logging Out...' : 'Log Out',
+              color: const Color(0xFFF7DFE5),
+              textColor: const Color(0xFF753C53),
               width: double.infinity,
-              height: 55,
-              child: ElevatedButton.icon(
-                onPressed: isLoggingOut ? null : logOut,
-                icon: const Icon(Icons.logout),
-                label: Text(
-                  isLoggingOut ? 'Logging Out...' : 'Log Out',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFF7DFE5),
-                  foregroundColor: const Color(0xFF753C53),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-              ),
+              onTap: isLoggingOut ? () {} : logOut,
             ),
           ],
         ),
