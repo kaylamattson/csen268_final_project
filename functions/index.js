@@ -1,5 +1,12 @@
-
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { getApps, initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+
+if (!getApps().length) {
+  initializeApp();
+}
 
 exports.calculateChallengeAccuracy = onCall({
     maxInstances: 1,
@@ -69,12 +76,6 @@ exports.calculateChallengeAccuracy = onCall({
         scoringVersion: 1,
     };
 });
-const {onSchedule} = require("firebase-functions/v2/scheduler");
-const {initializeApp} = require("firebase-admin/app");
-const {getFirestore, FieldValue} = require("firebase-admin/firestore");
-const {getMessaging} = require("firebase-admin/messaging");
-
-initializeApp();
 
 const WINDOW_MINUTES = 15;
 
