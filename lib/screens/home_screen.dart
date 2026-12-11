@@ -82,28 +82,55 @@ class _HomeScreenState extends State<HomeScreen> {
 
         const SizedBox(height: 10),
         Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-                color: C.teal, borderRadius: BorderRadius.circular(24)),
-            child: Column(children: [
-              Row(children: [
-                const Icon(Icons.calendar_month_outlined,
-                    color: C.ink, size: 32),
-                const SizedBox(width: 14),
-                Expanded(child: heading("Today's Challenge", size: 25))
-              ]),
-              Text(
-                DateFormat('MMM d, yyyy').format(DateTime.now()),
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 20,
-                ),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: C.teal,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.calendar_today_rounded,
+                    color: C.ink,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: heading(
+                      "Today's Challenge",
+                      size: 23,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      DateFormat('MMM d').format(DateTime.now()),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 20),
-              labelText('3 tasks.\nHow fast can you complete them all?',
-                  color: Colors.white, align: TextAlign.center, size: 18),
-              const SizedBox(height: 8)
-            ])),
+              const SizedBox(height: 12),
+              labelText(
+                '3 sensor tasks — finish all three as fast as you can.',
+                color: Colors.white.withValues(alpha: 0.92),
+                size: 15,
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 24),
 
         // Task cards are now fully non-interactive

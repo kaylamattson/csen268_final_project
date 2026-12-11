@@ -23,7 +23,7 @@ class ShareDialog extends StatelessWidget {
 
     final dirErr = (resultData['directionError'] ?? 0).toDouble();
     final tiltErr = (resultData['tiltError'] ?? 0).toDouble();
-    final lightErr = (resultData['lightError'] ?? 0);
+    final lightErr = (resultData['lightError'] ?? 0).toDouble();
 
     final totalSeconds = resultData['totalDurationSeconds'] ?? 0;
     final minutes = totalSeconds ~/ 60;
@@ -60,7 +60,7 @@ class ShareDialog extends StatelessWidget {
               children: [
                 SizedBox(width: 80, child: Center(child: labelText('${dirErr.toStringAsFixed(1)}°', color: Colors.black, weight: FontWeight.w800))),
                 SizedBox(width: 80, child: Center(child: labelText('${tiltErr.toStringAsFixed(1)}°', color: Colors.black, weight: FontWeight.w800))),
-                SizedBox(width: 80, child: Center(child: labelText('$lightErr lx', color: Colors.black, weight: FontWeight.w800))),
+                SizedBox(width: 80, child: Center(child: labelText('${lightErr.toStringAsFixed(1)}%', color: Colors.black, weight: FontWeight.w800))),
               ],
             ),
             const SizedBox(height: 22),
@@ -72,18 +72,27 @@ class ShareDialog extends StatelessWidget {
             const SizedBox(height: 18),
             
             // 2. Trigger native share sheet when tapped
+            // Attach a key or read the RenderBox from context inside onTap
             Pill(
               text: 'Send to Friend',
               color: C.pale,
               onTap: () {
+                final box = context.findRenderObject() as RenderBox?;
+                final origin = box != null && box.hasSize && box.size.width > 0 && box.size.height > 0
+                    ? box.localToGlobal(Offset.zero) & box.size
+                    : const Rect.fromLTWH(100, 100, 10, 10);
+
                 final message = '🎮 Sensle Challenge Results ($dateStr)\n'
                     '⏱️ Time: $timeFormatted\n'
                     '🧭 Compass Error: ±${dirErr.toStringAsFixed(1)}°\n'
                     '📐 Tilt Error: ±${tiltErr.toStringAsFixed(1)}°\n'
-                    '☀️ Light Error: ±$lightErr lx\n\n'
+                    '☀️ Flashlight Error: ±${lightErr.toStringAsFixed(1)}%\n\n'
                     'Can you beat my score? 🚀';
-                
-                Share.share(message);
+
+                Share.share(
+                  message,
+                  sharePositionOrigin: origin,
+                );
               },
             ),
             const SizedBox(height: 10),

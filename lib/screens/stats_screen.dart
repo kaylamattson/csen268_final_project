@@ -124,7 +124,7 @@ class StatsScreen extends StatelessWidget {
                               children: [
                                 _metricColumn('Compass', '±${avgDirError.toStringAsFixed(1)}°'),
                                 _metricColumn('Tilt', '±${avgTiltError.toStringAsFixed(1)}°'),
-                                _metricColumn('Light', '±${avgLightError.toStringAsFixed(0)} lx'),
+                                _metricColumn('Light', '±${avgLightError.toStringAsFixed(0)} %'),
                               ],
                             ),
                           ],
@@ -208,7 +208,7 @@ class StatsScreen extends StatelessWidget {
                                           const SizedBox(width: 8),
                                           _statChip(Icons.screen_rotation_outlined, '${tiltErr.toStringAsFixed(1)}°'),
                                           const SizedBox(width: 8),
-                                          _statChip(Icons.wb_sunny_outlined, '$lightErr lx'),
+                                          _statChip(Icons.wb_sunny_outlined, '$lightErr%'),
                                         ],
                                       ),
                                     ],

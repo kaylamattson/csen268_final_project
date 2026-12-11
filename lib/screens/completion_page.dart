@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 import '../theme/app_colors.dart';
 import '../models/sensor_kind.dart';
 import '../widgets/app_scaffold.dart';
@@ -29,6 +28,7 @@ class CompletionPage extends StatefulWidget {
 
 class _CompletionPageState extends State<CompletionPage> {
   late final Future<ChallengeResult?> resultFuture;
+  late final Future<int> streakFuture;
 
   final ChallengeRepository _challengeRepository = ChallengeRepository();
 
@@ -37,6 +37,7 @@ class _CompletionPageState extends State<CompletionPage> {
     super.initState();
 
     resultFuture = _challengeRepository.getResult(widget.resultId);
+    streakFuture = _challengeRepository.getCurrentStreak();
   }
 
   String formatDuration(int seconds) {
@@ -105,20 +106,20 @@ class _CompletionPageState extends State<CompletionPage> {
           child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
-                25,
-                35,
-                25,
                 24,
+                16,
+                24,
+                20,
               ),
               child: Column(
                 children: [
                   const Icon(
                     Icons.emoji_events_outlined,
-                    size: 95,
+                    size: 74,
                     color: Color(0xFF222227),
                   ),
 
-                  const SizedBox(height: 15),
+                  const SizedBox(height: 12),
 
                   // Completion banner
                   Container(
@@ -126,22 +127,25 @@ class _CompletionPageState extends State<CompletionPage> {
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
                     ),
-                    color: C.ink,
+                    decoration: BoxDecoration(
+                      color: C.ink,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
                     child: Column(
                       children: [
                         heading(
                           'You Did It!',
-                          size: 35,
+                          size: 32,
                           color: Colors.white,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         labelText(
                           'Completed today’s challenge in',
                           color: Colors.white,
                         ),
                         heading(
                           formatDuration(duration),
-                          size: 25,
+                          size: 24,
                           color: Colors.white,
                         ),
                         if (challengeDate.isNotEmpty)
@@ -153,39 +157,46 @@ class _CompletionPageState extends State<CompletionPage> {
                     ),
                   ),
 
-                  const SizedBox(height: 15),
+                  const SizedBox(height: 14),
 
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      const SizedBox(
-                        width: 125,
-                        child: MetricCard(
-                          value: '—',
-                          title: 'Day Streak',
-                        ),
-                      ),
-                      SizedBox(
-                        width: 125,
-                        child: MetricCard(
-                          value: accuracy == null
-                              ? '—'
-                              : '${accuracy.toStringAsFixed(1)}%',
-                          title: 'Accuracy',
-                        ),
-                      ),
-                    ],
+                  // Day Streak + Accuracy row
+                  FutureBuilder<int>(
+                    future: streakFuture,
+                    builder: (context, streakSnapshot) {
+                      final streak = streakSnapshot.data;
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          SizedBox(
+                            width: 135,
+                            child: MetricCard(
+                              value: streak == null ? '—' : '$streak',
+                              title: 'Day Streak',
+                            ),
+                          ),
+                          SizedBox(
+                            width: 135,
+                            child: MetricCard(
+                              value: accuracy == null
+                                  ? '—'
+                                  : '${accuracy.toStringAsFixed(1)}%',
+                              title: 'Accuracy',
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
 
-                  const SizedBox(height: 15),
+                  const SizedBox(height: 14),
 
                   // Today's Results
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
                     decoration: BoxDecoration(
                       color: C.teal,
-                      borderRadius: BorderRadius.circular(30),
+                      borderRadius: BorderRadius.circular(26),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,51 +204,54 @@ class _CompletionPageState extends State<CompletionPage> {
                         heading(
                           'Today’s Results',
                           color: Colors.white,
-                          size: 19,
+                          size: 18,
                         ),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 16),
                         const Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             SensorBadge(
                               SensorKind.direction,
-                              size: 74,
+                              size: 68,
                             ),
                             SensorBadge(
                               SensorKind.tilt,
-                              size: 74,
+                              size: 68,
                             ),
                             SensorBadge(
                               SensorKind.light,
-                              size: 74,
+                              size: 68,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
                               child: labelText(
                                 '${formatError(directionError, '°')}\noff target',
-                                size: 12,
+                                size: 14,
                                 color: Colors.black,
                                 align: TextAlign.center,
+                                weight: FontWeight.w600,
                               ),
                             ),
                             Expanded(
                               child: labelText(
                                 '${formatError(tiltError, '°')}\noff target',
-                                size: 12,
+                                size: 14,
                                 color: Colors.black,
                                 align: TextAlign.center,
+                                weight: FontWeight.w600,
                               ),
                             ),
                             Expanded(
                               child: labelText(
-                                '${formatError(lightError, ' lux')}\noff target',
-                                size: 12,
+                                '${formatError(lightError, '%')}\noff target',
+                                size: 14,
                                 color: Colors.black,
                                 align: TextAlign.center,
+                                weight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -246,7 +260,7 @@ class _CompletionPageState extends State<CompletionPage> {
                     ),
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
 
                   // Existing Share Results dialog
                   Pill(
@@ -267,7 +281,7 @@ class _CompletionPageState extends State<CompletionPage> {
                     ),
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
 
                   Pill(
                     text: 'Back to Home',

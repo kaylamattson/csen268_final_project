@@ -349,7 +349,7 @@ class _ChallengePageState extends State<ChallengePage> {
       return 'Flat';
     }
     //coded for android studio how the phone works
-    return angle < 0 ? 'Forward' : 'Backward';
+    return angle < 0 ? 'Forward/Down' : 'Backward/Up';
   }
 
   double get tiltError {
@@ -431,7 +431,7 @@ class _ChallengePageState extends State<ChallengePage> {
 
           return Base(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
               child: Column(
                 children: [
                   // Top navigation
@@ -493,7 +493,7 @@ class _ChallengePageState extends State<ChallengePage> {
                     ],
                   ),
 
-                  const SizedBox(height: 52),
+                  const SizedBox(height: 20),
 
                   // Challenge instructions
                   Row(
@@ -538,195 +538,198 @@ class _ChallengePageState extends State<ChallengePage> {
                     ],
                   ),
 
-                  const SizedBox(height: 38),
+                  const SizedBox(height: 18),
 
-                  // Sensor display
-                  if (current == 0)
-                    buildDirectionChallenge()
-                  else
-                    Flexible(
-                      fit: FlexFit.loose,
-                      child: SizedBox(
-                        height: current == 1 ? 335 : 350,
-                        child: current == 1
-                            ? buildTiltChallenge()
-                            : buildLightChallenge(),
+                  // Scrollable body for sensor card + feedback
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          if (current == 0)
+                            buildDirectionChallenge()
+                          else
+                            SizedBox(
+                              height: current == 1 ? 275 : 350,
+                              child: current == 1
+                                  ? buildTiltChallenge()
+                                  : buildLightChallenge(),
+                            ),
+
+                          const SizedBox(height: 16),
+
+                          // Direction feedback
+                          if (current == 0) ...[
+                            if (!directionReady) ...[
+                              labelText(
+                                !isPhoneFlat
+                                    ? 'Place your phone flat with the screen facing up.'
+                                    : currentHeading == null
+                                        ? 'Waiting for compass sensor...'
+                                        : "Your phone is flat. Press I'm Ready!",
+                                weight: FontWeight.w800,
+                                align: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              if (isPhoneFlat && currentHeading != null)
+                                Pill(
+                                  text: "I'm Ready",
+                                  width: 200,
+                                  color: C.teal,
+                                  onTap: confirmDirectionReady,
+                                ),
+                            ] else if (!directionLocked) ...[
+                              labelText(
+                                !isPhoneFlat
+                                    ? 'Keep your phone flat to continue.'
+                                    : currentHeading == null
+                                        ? 'Waiting for compass sensor...'
+                                        : 'Rotate toward your target direction!\n'
+                                            'Your current angle is hidden.',
+                                weight: FontWeight.w800,
+                                align: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              if (isPhoneFlat && currentHeading != null)
+                                Pill(
+                                  text: 'Lock It In',
+                                  width: 200,
+                                  color: C.teal,
+                                  onTap: lockDirection,
+                                ),
+                            ] else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: C.purplePale,
+                                  borderRadius: BorderRadius.circular(21),
+                                ),
+                                child: Column(
+                                  children: [
+                                    heading(
+                                      '${directionError.toStringAsFixed(1)}° off target',
+                                      size: 22,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    labelText(
+                                      directionError <= 5
+                                          ? 'Great accuracy!'
+                                          : directionError <= 15
+                                              ? 'So close!'
+                                              : 'Nice try!',
+                                      weight: FontWeight.w800,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ] else if (current == 1) ...[
+                            // TILT CHALLENGE
+                            if (!tiltReady) ...[
+                              labelText(
+                                currentTilt == null
+                                    ? 'Waiting for tilt sensor...'
+                                    : currentTilt!.abs() <= 5
+                                        ? 'Your phone is flat. Press I\'m Ready!'
+                                        : 'Place your phone flat to begin.',
+                                weight: FontWeight.w800,
+                                align: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              if (currentTilt != null &&
+                                  currentTilt!.abs() <= 5)
+                                Pill(
+                                  text: "I'm Ready",
+                                  width: 200,
+                                  color: C.teal,
+                                  onTap: confirmTiltReady,
+                                ),
+                            ] else if (!tiltLocked) ...[
+                              labelText(
+                                'Tilt toward ${targetTilt.abs().toStringAsFixed(0)}°!\n'
+                                'Your current angle is hidden.',
+                                weight: FontWeight.w800,
+                                align: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              Pill(
+                                text: 'Lock It In',
+                                width: 200,
+                                color: C.teal,
+                                onTap: lockTilt,
+                              ),
+                            ] else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: C.lightPink,
+                                  borderRadius: BorderRadius.circular(21),
+                                ),
+                                child: Column(
+                                  children: [
+                                    heading(
+                                      'Your Tilt: ${lockedTilt!.abs().toStringAsFixed(1)}° '
+                                      '${getTiltDirection(lockedTilt!)}',
+                                      size: 20,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    labelText(
+                                      '${tiltError.toStringAsFixed(1)}° off target',
+                                      weight: FontWeight.w800,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ] else ...[
+                            // FLASHLIGHT CHALLENGE
+                            if (!lightLocked) ...[
+                              labelText(
+                                flashlightError != null
+                                    ? flashlightError!
+                                    : !flashlightReady
+                                        ? 'Starting flashlight...'
+                                        : 'Match $targetLight%!\n'
+                                            'Your selected level is hidden.',
+                                weight: FontWeight.w800,
+                                align: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              if (flashlightReady && flashlightError == null)
+                                Pill(
+                                  text: 'Lock It In',
+                                  width: 200,
+                                  color: C.teal,
+                                  onTap: lockLight,
+                                ),
+                            ] else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: C.limePale,
+                                  borderRadius: BorderRadius.circular(21),
+                                ),
+                                child: Column(
+                                  children: [
+                                    heading(
+                                      'Your Flashlight: ${lockedLight!.toStringAsFixed(0)}%',
+                                      size: 20,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    labelText(
+                                      '$lightError percentage points off target',
+                                      weight: FontWeight.w800,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ],
                       ),
                     ),
+                  ),
 
-                  const SizedBox(height: 24),
-
-// Direction feedback
-                  if (current == 0) ...[
-                    if (!directionReady) ...[
-                      labelText(
-                        !isPhoneFlat
-                            ? 'Place your phone flat with the screen facing up.'
-                            : currentHeading == null
-                                ? 'Waiting for compass sensor...'
-                                : "Your phone is flat. Press I'm Ready!",
-                        weight: FontWeight.w800,
-                        align: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      if (isPhoneFlat && currentHeading != null)
-                        Pill(
-                          text: "I'm Ready",
-                          width: 200,
-                          color: C.teal,
-                          onTap: confirmDirectionReady,
-                        ),
-                    ] else if (!directionLocked) ...[
-                      labelText(
-                        !isPhoneFlat
-                            ? 'Keep your phone flat to continue.'
-                            : currentHeading == null
-                                ? 'Waiting for compass sensor...'
-                                : 'Rotate toward your target direction!\n'
-                                    'Your current angle is hidden.',
-                        weight: FontWeight.w800,
-                        align: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      if (isPhoneFlat && currentHeading != null)
-                        Pill(
-                          text: 'Lock It In',
-                          width: 200,
-                          color: C.teal,
-                          onTap: lockDirection,
-                        ),
-                    ] else
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: C.purplePale,
-                          borderRadius: BorderRadius.circular(21),
-                        ),
-                        child: Column(
-                          children: [
-                            heading(
-                              '${directionError.toStringAsFixed(1)}° off target',
-                              size: 24,
-                            ),
-                            const SizedBox(height: 8),
-                            labelText(
-                              directionError <= 5
-                                  ? 'Great accuracy!'
-                                  : directionError <= 15
-                                      ? 'So close!'
-                                      : 'Nice try!',
-                              weight: FontWeight.w800,
-                            ),
-                          ],
-                        ),
-                      ),
-                  ] else if (current == 1) ...[
-                    // TILT CHALLENGE
-
-                    if (!tiltReady) ...[
-                      labelText(
-                        currentTilt == null
-                            ? 'Waiting for tilt sensor...'
-                            : currentTilt!.abs() <= 5
-                                ? 'Your phone is flat. Press I\'m Ready!'
-                                : 'Place your phone flat to begin.',
-                        weight: FontWeight.w800,
-                        align: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      if (currentTilt != null && currentTilt!.abs() <= 5)
-                        Pill(
-                          text: "I'm Ready",
-                          width: 200,
-                          color: C.teal,
-                          onTap: confirmTiltReady,
-                        ),
-                    ] else if (!tiltLocked) ...[
-                      labelText(
-                        'Tilt toward ${targetTilt.abs().toStringAsFixed(0)}°!\n'
-                        'Your current angle is hidden.',
-                        weight: FontWeight.w800,
-                        align: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      Pill(
-                        text: 'Lock It In',
-                        width: 200,
-                        color: C.teal,
-                        onTap: lockTilt,
-                      ),
-                    ] else
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: C.lightPink,
-                          borderRadius: BorderRadius.circular(21),
-                        ),
-                        child: Column(
-                          children: [
-                            heading(
-                              'Your Tilt: ${lockedTilt!.abs().toStringAsFixed(1)}° '
-                              '${getTiltDirection(lockedTilt!)}',
-                              size: 20,
-                            ),
-                            const SizedBox(height: 8),
-                            labelText(
-                              '${tiltError.toStringAsFixed(1)}° off target',
-                              weight: FontWeight.w800,
-                            ),
-                          ],
-                        ),
-                      ),
-                  ] else ...[
-                    // FLASHLIGHT CHALLENGE
-
-                    if (!lightLocked) ...[
-                      labelText(
-                        flashlightError != null
-                            ? flashlightError!
-                            : !flashlightReady
-                                ? 'Starting flashlight...'
-                                : 'Match $targetLight%!\n'
-                                    'Your selected level is hidden.',
-                        weight: FontWeight.w800,
-                        align: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      if (flashlightReady && flashlightError == null)
-                        Pill(
-                          text: 'Lock It In',
-                          width: 200,
-                          color: C.teal,
-                          onTap: lockLight,
-                        ),
-                    ] else
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: C.limePale,
-                          borderRadius: BorderRadius.circular(21),
-                        ),
-                        child: Column(
-                          children: [
-                            heading(
-                              'Your Flashlight: ${lockedLight!.toStringAsFixed(0)}%',
-                              size: 20,
-                            ),
-                            const SizedBox(height: 8),
-                            labelText(
-                              '$lightError percentage points off target',
-                              weight: FontWeight.w800,
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-
-                  const Spacer(),
-
+                  const SizedBox(height: 12),
                   // Challenge progress
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
@@ -756,22 +759,20 @@ class _ChallengePageState extends State<ChallengePage> {
         borderRadius: BorderRadius.circular(24),
       ),
       padding: const EdgeInsets.symmetric(
-        vertical: 24,
+        vertical: 16,
         horizontal: 16,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(height: 20),
-
           const Icon(
             Icons.explore_outlined,
             color: Colors.white,
-            size: 65,
+            size: 54,
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
 
           // Starting direction
           labelText(
@@ -780,17 +781,17 @@ class _ChallengePageState extends State<ChallengePage> {
             weight: FontWeight.w800,
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
 
           heading(
             startingHeading == null
                 ? 'Not started yet'
                 : getCardinalDirection(startingHeading!),
-            size: 24,
+            size: 22,
             color: Colors.white,
           ),
 
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
 
           // Target direction
           labelText(
@@ -799,33 +800,31 @@ class _ChallengePageState extends State<ChallengePage> {
             weight: FontWeight.w800,
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
 
           heading(
             directionReady
                 ? getCardinalDirection(targetDirection)
                 : 'Press Ready to reveal',
-            size: 28,
+            size: 26,
             color: Colors.white,
           ),
 
           // Only reveal after locking in
           if (directionLocked && lockedHeading != null) ...[
-            const SizedBox(height: 30),
+            const SizedBox(height: 16),
             labelText(
               'YOUR LOCKED DIRECTION',
               color: Colors.white70,
               weight: FontWeight.w800,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             heading(
               getCardinalDirection(lockedHeading!),
-              size: 24,
+              size: 22,
               color: Colors.white,
             ),
           ],
-
-          const SizedBox(height: 20),
         ],
       ),
     );
@@ -844,7 +843,7 @@ class _ChallengePageState extends State<ChallengePage> {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: 18,
-            vertical: 16,
+            vertical: 12,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -852,29 +851,29 @@ class _ChallengePageState extends State<ChallengePage> {
               const Icon(
                 Icons.screen_rotation_outlined,
                 color: C.ink,
-                size: 48,
+                size: 40,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               if (!tiltReady) ...[
                 labelText(
                   'STEP 1: STARTING POSITION',
                   color: C.ink,
                   weight: FontWeight.w800,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 heading(
                   '0° — Flat',
-                  size: 28,
+                  size: 26,
                   color: C.ink,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 labelText(
                   'Place your phone flat, screen facing up.',
                   color: C.ink,
                   size: 14,
                   align: TextAlign.center,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 labelText(
                   currentTilt == null
                       ? 'Waiting for sensor...'
@@ -891,19 +890,18 @@ class _ChallengePageState extends State<ChallengePage> {
                   color: C.ink,
                   weight: FontWeight.w800,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 heading(
                   '${targetTilt.abs().toStringAsFixed(0)}°',
-                  size: 44,
+                  size: 40,
                   color: C.ink,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 labelText(
                   getTiltDirection(targetTilt),
                   color: C.ink,
                   weight: FontWeight.w800,
                 ),
-                const SizedBox(height: 10),
                 const SizedBox(height: 8),
                 labelText(
                   tiltLocked
@@ -1032,7 +1030,7 @@ class _DailyTargets {
     final tiltSign = rng.nextBool() ? -1.0 : 1.0;
     final tilt = tiltSign * tiltMagnitude.toDouble();
 
-    final light = 67; // Flashlight target is a percentage, not lux.
+    final light = 10 + rng.nextInt(81); // 10% to 90%, seeded per day
 
     return _DailyTargets(
       direction: direction,
